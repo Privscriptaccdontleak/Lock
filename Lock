@@ -1,0 +1,257 @@
+--[[
+    LOCK by CameraShades
+    ✓ Nearest player aimlock + chest dot
+    ✓ White dot follows target's chest
+    ✓ Camera smoothly locks onto target
+    ✓ Works in Da Hood, Arsenal, any FPS
+    ✓ Rainbow draggable GUI
+    ✓ Discord: lovesktch
+]]
+
+local player = game.Players.LocalPlayer
+local camera = game.Workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+
+-- ===== STATE =====
+local lockEnabled = false
+local currentTarget = nil
+local dot = nil
+
+-- ===== CREATE WHITE DOT (BILLBOARD) =====
+local function createDot()
+    if dot then dot:Destroy() end
+    
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "LockDot"
+    billboard.Size = UDim2.new(0, 12, 0, 12)
+    billboard.StudsOffset = Vector3.new(0, 0.5, 0) -- chest level
+    billboard.AlwaysOnTop = true
+    billboard.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    billboard.ClipsDescendants = false
+    billboard.Adornee = nil  -- set later
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 1, 0)
+    frame.BackgroundColor3 = Color3.new(1, 1, 1)
+    frame.BackgroundTransparency = 0
+    frame.BorderSizePixel = 0
+    frame.Parent = billboard
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(1, 0)  -- perfect circle
+    corner.Parent = frame
+
+    -- Optional inner glow
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = 1
+    stroke.Color = Color3.new(0.5, 0.5, 0.5)
+    stroke.Parent = frame
+
+    dot = billboard
+    return dot
+end
+
+-- ===== FIND NEAREST PLAYER =====
+local function getNearestPlayer()
+    local nearest = nil
+    local shortestDist = math.huge
+    local myPos = player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character.HumanoidRootPart.Position
+    
+    if not myPos then return nil end
+    
+    for _, plr in ipairs(game.Players:GetPlayers()) do
+        if plr ~= player and plr.Character and plr.Character:FindFirstChild("Humanoid") and plr.Character.Humanoid.Health > 0 then
+            local root = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Torso") or plr.Character:FindFirstChild("UpperTorso")
+            if root then
+                local dist = (root.Position - myPos).Magnitude
+                if dist < shortestDist then
+                    shortestDist = dist
+                    nearest = plr
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+-- ===== PERSISTENT HEARTBEAT – AIM LOCK + DOT =====
+RunService.Heartbeat:Connect(function()
+    if not lockEnabled then
+        -- Clean up dot when disabled
+        if dot then
+            dot:Destroy()
+            dot = nil
+        end
+        currentTarget = nil
+        return
+    end
+    
+    -- Get nearest player
+    local target = getNearestPlayer()
+    currentTarget = target
+    
+    if target and target.Character then
+        local rootPart = target.Character:FindFirstChild("HumanoidRootPart") or target.Character:FindFirstChild("Torso") or target.Character:FindFirstChild("UpperTorso")
+        if rootPart then
+            -- 1. ATTACH DOT TO CHEST
+            if not dot then
+                dot = createDot()
+            end
+            dot.Adornee = rootPart
+            dot.Parent = rootPart
+            
+            -- 2. LOCK CAMERA TO CHEST
+            local chestPos = rootPart.Position + Vector3.new(0, 0.5, 0) -- chest height
+            local camPos = camera.CFrame.Position
+            local lookAt = CFrame.lookAt(camPos, chestPos)
+            camera.CFrame = lookAt
+        end
+    else
+        -- No valid target, remove dot
+        if dot then
+            dot:Destroy()
+            dot = nil
+        end
+    end
+end)
+
+-- ===== RESPAWN CLEANUP =====
+player.CharacterAdded:Connect(function()
+    if lockEnabled then
+        -- dot will be recreated next heartbeat
+    end
+end)
+
+-- ===== RAINBOW DRAGGABLE GUI =====
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "LockGUI"
+screenGui.Parent = player.PlayerGui
+screenGui.ResetOnSpawn = false
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 360, 0, 280)
+frame.Position = UDim2.new(0.5, -180, 0.5, -140)
+frame.BackgroundColor3 = Color3.fromRGB(8, 8, 8)
+frame.BackgroundTransparency = 0.15
+frame.Active = true
+frame.Draggable = true
+frame.Parent = screenGui
+
+-- Rounded corners
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 14)
+uiCorner.Parent = frame
+
+-- Rainbow outline
+local outline = Instance.new("UIStroke")
+outline.Thickness = 4
+outline.Parent = frame
+
+-- MAIN TITLE
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 40)
+title.Position = UDim2.new(0, 0, 0, 12)
+title.BackgroundTransparency = 1
+title.Text = "Lock by CameraShades"
+title.TextColor3 = Color3.new(1,1,1)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.Parent = frame
+
+-- DISCORD CREDIT
+local discordLabel = Instance.new("TextLabel")
+discordLabel.Size = UDim2.new(1, 0, 0, 18)
+discordLabel.Position = UDim2.new(0, 0, 0, 52)
+discordLabel.BackgroundTransparency = 1
+discordLabel.Text = "dc: lovesktch"
+discordLabel.TextColor3 = Color3.fromRGB(180, 180, 255)
+discordLabel.TextScaled = false
+discordLabel.TextSize = 14
+discordLabel.Font = Enum.Font.Gotham
+discordLabel.Parent = frame
+
+-- STATUS
+local sub = Instance.new("TextLabel")
+sub.Size = UDim2.new(1, 0, 0, 25)
+sub.Position = UDim2.new(0, 0, 0, 75)
+sub.BackgroundTransparency = 1
+sub.Text = "🎯 Aim Lock + Chest Dot"
+sub.TextColor3 = Color3.fromRGB(200,200,200)
+sub.TextScaled = true
+sub.Font = Enum.Font.Gotham
+sub.Parent = frame
+
+-- BUTTON CONTAINER
+local btnFrame = Instance.new("Frame")
+btnFrame.Size = UDim2.new(0, 220, 0, 70)
+btnFrame.Position = UDim2.new(0.5, -110, 0, 120)
+btnFrame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+Instance.new("UICorner", btnFrame).CornerRadius = UDim.new(0, 14)
+btnFrame.Parent = frame
+
+-- TOGGLE BUTTON
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(1,0,1,0)
+button.BackgroundTransparency = 1
+button.Text = "TOGGLE LOCK: OFF"
+button.TextColor3 = Color3.fromRGB(255,80,80)
+button.TextScaled = true
+button.Font = Enum.Font.GothamBlack
+button.Parent = btnFrame
+
+-- CLOSE BUTTON
+local close = Instance.new("TextButton")
+close.Size = UDim2.new(0, 32, 0, 32)
+close.Position = UDim2.new(1, -42, 0, 10)
+close.BackgroundColor3 = Color3.fromRGB(255,60,60)
+close.Text = "✕"
+close.TextColor3 = Color3.new(1,1,1)
+close.TextScaled = true
+close.Font = Enum.Font.GothamBold
+Instance.new("UICorner", close).CornerRadius = UDim.new(0, 16)
+close.Parent = frame
+
+-- ===== RAINBOW CYCLE =====
+local hue = 0
+RunService.RenderStepped:Connect(function()
+    hue = hue + 0.005
+    if hue > 1 then hue = 0 end
+    local c = Color3.fromHSV(hue, 1, 1)
+    outline.Color = c
+    title.TextColor3 = c
+end)
+
+-- ===== TOGGLE LOGIC =====
+button.MouseButton1Click:Connect(function()
+    lockEnabled = not lockEnabled
+
+    if lockEnabled then
+        button.Text = "TOGGLE LOCK: ON"
+        button.TextColor3 = Color3.fromRGB(80,255,80)
+        btnFrame.BackgroundColor3 = Color3.fromRGB(30,80,30)
+        sub.Text = "✅ LOCKED | DOT ACTIVE"
+        sub.TextColor3 = Color3.fromRGB(0,255,0)
+    else
+        button.Text = "TOGGLE LOCK: OFF"
+        button.TextColor3 = Color3.fromRGB(255,80,80)
+        btnFrame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+        sub.Text = "⛔ LOCK DISABLED"
+        sub.TextColor3 = Color3.fromRGB(200,200,200)
+        
+        -- Clean up dot immediately
+        if dot then
+            dot:Destroy()
+            dot = nil
+        end
+    end
+end)
+
+close.MouseButton1Click:Connect(function()
+    lockEnabled = false
+    if dot then dot:Destroy() end
+    screenGui:Destroy()
+end)
+
+print("✅ LOCK loaded – toggle ON to aimbot nearest player")
+print("✅ White dot appears on chest – shoot the dot")
+print("✅ Discord: lovesktch credited")
